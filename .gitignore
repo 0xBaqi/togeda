@@ -1,0 +1,8 @@
+node_modules/
+dist/
+hub/data/
+shots/
+*.log
+.env
+hub/fnn/ckb/
+hub/fnn/fiber/
