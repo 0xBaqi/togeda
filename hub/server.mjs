@@ -203,7 +203,8 @@ app.post("/api/pots/:id/join", wrap(async (req, res) => {
   const preimage = "0x" + crypto.randomBytes(32).toString("hex");
   const paymentHash = "0x" + crypto.createHash("sha256").update(Buffer.from(preimage.slice(2), "hex")).digest("hex");
   // Hold must outlive the deadline: the payer's HTLC keeps the money locked until we settle or cancel.
-  const holdMs = Math.min(pot.deadline - Date.now() + 2 * 3600_000, 13 * 24 * 3600_000);
+  // Fiber rejects a final expiry under ~160 min, so hold for at least 4h (its default TLC delta).
+  const holdMs = Math.min(Math.max(pot.deadline - Date.now() + 2 * 3600_000, 4 * 3600_000), 13 * 24 * 3600_000);
   const inv = await rpc("new_invoice", {
     amount: pot.amountShannon, currency: "Fibt", description: `Togeda: ${pot.title}`,
     payment_hash: paymentHash, expiry: hex(Math.ceil(holdMs / 1000)), final_expiry_delta: hex(holdMs), hash_algorithm: "sha256",

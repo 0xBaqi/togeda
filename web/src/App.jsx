@@ -426,7 +426,7 @@ function PotPage({ id, ctx, wallet, needWallet }) {
         )}
         {pot.status === "failed" && (
           <div className="action">
-            <p className="note">↩️ The deadline passed with {pot.heldCount} of {pot.targetCount}. Every hold was released — nobody was charged.</p>
+            <p className="note">↩️ The deadline passed with {pot.pledges.filter((x) => x.status === "cancelled").length} of {pot.targetCount}. Every hold was released — nobody was charged.</p>
           </div>
         )}
         {err && <p className="error">{err}</p>}

@@ -1,0 +1,92 @@
+# Togeda
+
+**Nobody pays until everybody pays.**
+
+Togeda is all-or-nothing group contributions for students and small groups: class handouts, a trip, a bulk food order. Everyone's money is **held**, not sent. If the target is reached by the deadline, every payment goes through at the same moment. If it isn't, every hold is released and nobody is charged, so there's nothing to refund and nobody to chase.
+
+Built for the *Show Me the Use Case: Fiber Network Product Hackathon* (Nervos, December 2026).
+
+- Hosted app: https://togeda-taupe.vercel.app (demo mode, see below)
+- Live testnet demo: video + `scripts/run-local.sh`
+
+## Why Fiber
+
+Today a class rep collects transfers on WhatsApp. If the order falls through, the rep has to send money back to each person by hand, and some never get it back. The money moves first and the decision comes later.
+
+Fiber **hold invoices** reverse that order. A payment can be locked in the payer's channel and only released when the receiver reveals the secret (the preimage). Togeda uses that as the core of the product:
+
+1. Each contributor pays a hold invoice issued by the Togeda hub. The money leaves their available balance but doesn't settle.
+2. The hub watches the pot. When the number of held payments reaches the target, it settles **all** of them.
+3. If the deadline passes first, it cancels **all** of them, and the money is back in each payer's channel.
+
+Payments settle in under a second, cost a fraction of a cent, and need no on-chain transaction per contribution, which makes small amounts like ₦1,500 practical.
+
+## How it works
+
+```
+ contributor's browser                Togeda hub                      organiser's browser
+ ┌──────────────────────┐   WS    ┌────────────────────────┐   WS    ┌──────────────────────┐
+ │ Fiber node (WASM)    │◀──────▶│ fnn (Fiber node)        │◀──────▶│ Fiber node (WASM)    │
+ │ keys in this browser │ channel │ + Togeda server (Node)  │ channel │                      │
+ └──────────────────────┘         │   pots · hold invoices  │         └──────────────────────┘
+                                  │   settle-all/cancel-all │
+                                  └────────────────────────┘
+```
+
+- **Web app** (`web/`, React + Vite). Each user runs their own Fiber node in the browser (`@nervosnetwork/fiber-js`, WASM, state in IndexedDB). Amounts are shown in naira.
+- **Hub** (`hub/`). A native Fiber node (`fnn` v0.11.0-rc2) plus a small Node server that:
+  - issues one hold invoice per contributor (`new_invoice` with `payment_hash` only);
+  - polls `get_invoice`, so `Received` means held;
+  - calls `settle_invoice` for every pledge when the target is hit, or `cancel_invoice` for every pledge when the deadline passes;
+  - pays the organiser when they claim, through their own invoice (`send_payment`).
+- **Channels.** On setup, each user opens a 500 CKB channel to the hub, and the hub adds 300 CKB on its side (`auto_accept_channel_ckb_funding_amount`). That gives the user both spending and receiving capacity.
+
+Browser nodes can't create hold invoices (fiber-js requires a preimage and has no settle call), and two browser nodes can't connect to each other directly. That's why the hub exists.
+
+## What is real and what is simulated
+
+| Part | Status |
+|---|---|
+| Fiber channels between browser nodes and the hub | **Real**, Nervos testnet |
+| Contributions as hold invoices: held, then settled or cancelled | **Real**, testnet Fiber payments |
+| All-or-nothing settlement, deadline cancellation, organiser payout | **Real** |
+| Wallet top-up ("test money") | **Simulated deposit.** The hub's treasury sends testnet CKB. In production this would be a naira on-ramp. |
+| Naira amounts | **Display rate** of 1 CKB = ₦25, fixed for the demo |
+| Hosted site at vercel.app | **Demo mode.** No hub is publicly reachable yet, so payments are simulated in the browser and labelled as such. The live flow runs with `run-local.sh` and is shown in the video. |
+| Togeda's 1% fee | Real deduction from the payout on testnet |
+
+## Run it locally (real testnet payments)
+
+```bash
+./scripts/run-local.sh
+```
+
+The script downloads `fnn`, creates a hub key and a treasury key, and prints both addresses. Fund them once from the faucet at https://faucet.nervos.org (hub ~3,000 CKB, treasury ~650 CKB per test user), then open http://localhost:8080. Use separate browser profiles to act as different people.
+
+End-to-end test, three real users through the UI: `python3 scripts/e2e.py`.
+
+Tested on testnet (17 Dec 2026):
+- 3 wallets set up, each in about 1.5–3 minutes, most of it waiting for the channel to confirm on-chain;
+- 2 people joined a ₦2,000 pot, and both holds settled together 7 seconds after the second join;
+- the organiser received ₦3,960 (₦4,000 minus the 1% fee).
+
+## Known limits
+
+- **Setup takes about 2 minutes** per user, while the channel opens on-chain. In a real product this happens once, at sign-up, never at payment time.
+- **Many users setting up at the same moment** can collide on the hub's coins. The app retries, but concurrent onboarding needs more work.
+- **Trust.** The hub decides when to settle or cancel. It can't move money that isn't held, but contributors trust it to follow the pot's rules. A future version could hand the settle secret to the organiser.
+- **Hold length.** Holds last at least 4 hours (Fiber's minimum timeout) and at most 13 days.
+- **Payers should come back online** before a pot closes so their channel can update. Otherwise the hub may have to close the channel on-chain.
+
+## Roadmap
+
+1. Hosted hub with a public WSS endpoint, so the hosted site runs live instead of in demo mode.
+2. Naira on-ramp and off-ramp partner, replacing the simulated top-up.
+3. Organiser-held settle secret, to reduce trust in the hub.
+4. Recurring pots (monthly dues) and partial targets ("go ahead at 80%").
+
+## Repo
+
+- `hub/`: Togeda server (`server.mjs`) and Fiber hub config (`fnn/config.yml`)
+- `web/`: the app
+- `scripts/`: local runner and end-to-end tests

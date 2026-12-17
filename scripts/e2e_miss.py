@@ -24,4 +24,6 @@ async def main():
         await tolu.screenshot(path=f"{SHOTS}/07-missed-mobile.png")
         await b.close()
         log("MISS CASE PASSED")
-asyncio.run(main())
+if __name__ == "__main__":
+    print("miss test start", flush=True)
+    asyncio.run(main())

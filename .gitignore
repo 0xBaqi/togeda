@@ -6,3 +6,4 @@ shots/
 .env
 hub/fnn/ckb/
 hub/fnn/fiber/
+__pycache__/
