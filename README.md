@@ -67,7 +67,7 @@ The script downloads `fnn`, creates a hub key and a treasury key, and prints the
 End-to-end test, three real users through the UI: `python3 scripts/e2e.py`.
 
 Tested on Nervos testnet, 18 Dec 2026:
-- **₦100,000 pot:** 50 separate ₦2,000 holds settled 2.5 seconds after the last one, and the organiser's browser wallet received ₦99,000. The 50 payments came from one native test node, not 50 browsers.
+- **₦100,000 pot:** 50 separate ₦2,000 holds settled 2.5 seconds after the last one, and the organiser's browser wallet received ₦99,000 ([screenshot](docs/screenshots/08-fifty-holds-settled.png)). The 50 payments came from one native test node, not 50 browsers.
 - **Three browsers through the UI:** one organiser and two contributors at ₦2,000 each. Both holds settled, and the organiser received ₦3,960.
 - **Missed pot:** the hold was cancelled and the contributor's full balance came back.
 - **Missed pot, hub side:** the payout channel closed and the hub's money was released.
