@@ -65,12 +65,40 @@ export async function hubChannel(hubPubkey) {
   return channels.find((c) => c.state.state_name !== "Closed") || null;
 }
 
+// All usable channels with the hub: the user's own, plus any opened to pay out their pots.
+export async function readyChannels(hubPubkey) {
+  const { channels } = await node.listChannels({ pubkey: hubPubkey });
+  return channels.filter((c) => c.state.state_name === "ChannelReady");
+}
+
 export async function openHubChannel(hubPubkey, ckb) {
   return node.openChannel({ pubkey: hubPubkey, funding_amount: "0x" + BigInt(Math.round(ckb * 1e8)).toString(16), public: true });
 }
 
+// sendPayment returns before the payment has found its way. A held payment stays "Inflight",
+// so watch it for a few seconds and send it again if it fails (e.g. just after a reload,
+// while the channel is still reconnecting).
 export async function pay(invoice) {
-  return node.sendPayment({ invoice });
+  let why = "";
+  for (let attempt = 0; attempt < 6; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 2500));
+    try {
+      const { payment_hash } = await node.sendPayment({ invoice });
+      let p;
+      for (let i = 0; i < 6; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        p = await node.getPayment({ payment_hash });
+        if (p.status === "Failed") break;
+      }
+      if (p.status !== "Failed") return p;
+      why = p.failed_error || "payment failed";
+    } catch (e) {
+      why = String(e.message || e);
+      if (/already|exist|inflight/i.test(why)) return;
+    }
+    console.warn("payment attempt", attempt + 1, why);
+  }
+  throw new Error(`The payment didn't go through, so nothing was held. Try again. (${why})`);
 }
 export async function paymentStatus(paymentHash) {
   return (await node.getPayment({ payment_hash: paymentHash })).status;

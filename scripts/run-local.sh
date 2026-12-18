@@ -45,7 +45,7 @@ TREASURY_ADDR=$(addr "$(cat "$RUN/treasury.key")")
 echo
 echo "Claim testnet CKB once at https://faucet.nervos.org for this address:"
 echo "  $TREASURY_ADDR"
-echo "(each test user needs ~620 CKB; the hub $HUB_ADDR is funded from it automatically)"
+echo "(each test user needs ~820 CKB; the hub $HUB_ADDR is funded from it automatically)"
 echo
 (cd "$ROOT/hub" && TREASURY_KEY="$(cat "$RUN/treasury.key")" node fund.mjs "$HUB_ADDR")
 

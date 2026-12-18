@@ -45,12 +45,14 @@ function useWallet(ctx) {
       return "ready";
     }
     const ch = await F.hubChannel(ctx.cfg.hubPubkey).catch(() => null);
-    const st = ch && ch.state.state_name === "ChannelReady" ? "ready" : ch ? "opening" : "needs-channel";
+    const ready = await F.readyChannels(ctx.cfg.hubPubkey).catch(() => []);
+    const st = ready.length ? "ready" : ch ? "opening" : "needs-channel";
     if (st === "ready") {
       // local_balance still counts money sitting in held (offered) payments; show it separately
-      const off = ch.offered_tlc_balance ? F.shannonToCkb(ch.offered_tlc_balance) * rate : 0;
+      const sum = (k) => ready.reduce((m, c) => m + (c[k] ? F.shannonToCkb(c[k]) * rate : 0), 0);
+      const off = sum("offered_tlc_balance");
       setHeld(off);
-      setBalance(F.shannonToCkb(ch.local_balance) * rate - off);
+      setBalance(sum("local_balance") - off);
     }
     setStatus(st);
     return st;
@@ -106,7 +108,7 @@ function WalletSetup({ ctx, wallet, onDone, onClose }) {
   const [elapsed, setElapsed] = useState(0);
   const live = ctx.cfg.live;
   const steps = live
-    ? ["Creating your wallet on this phone", `Adding ${naira(ctx.cfg.topupCkb * ctx.cfg.nairaPerCkb)} test money`, "Connecting to Togeda", "Opening your payment line (about 1–2 min)"]
+    ? ["Creating your wallet on this phone", `Adding ${naira((CHANNEL_CKB - 100) * ctx.cfg.nairaPerCkb)} test money`, "Connecting to Togeda", "Opening your payment line (about 1–2 min)"]
     : ["Creating your demo wallet"];
 
   useEffect(() => {
@@ -397,7 +399,9 @@ function PotPage({ id, ctx, wallet, needWallet }) {
                 {connecting ? "Connecting your wallet…" : busy === "join" ? "Holding your money…" : `Join with ${naira(pot.amountNaira)}`}
               </button>
             ) : myPledge.status === "awaiting" ? (
-              <p className="note">⏳ Locking your {naira(pot.amountNaira)}…</p>
+              <p className="note">⏳ {busy === "join" ? `Locking your ${naira(pot.amountNaira)}…` : <>Your {naira(pot.amountNaira)} isn't held yet. <button className="link" onClick={join}>Try again</button></>}</p>
+            ) : pot.heldCount >= pot.targetCount ? (
+              <p className="note ok">🔒 Everyone's in. Getting {pot.organiserName}'s payout ready, then all {pot.targetCount} payments go through together.</p>
             ) : (
               <p className="note ok">🔒 Your {naira(pot.amountNaira)} is held. You'll only be charged if {pot.targetCount - pot.heldCount} more {pot.targetCount - pot.heldCount === 1 ? "person joins" : "people join"} in time.</p>
             )}

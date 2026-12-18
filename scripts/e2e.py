@@ -24,6 +24,7 @@ async def person(browser, name, mobile=False):
     ctx = await browser.new_context(viewport={"width": 390, "height": 844} if mobile else {"width": 1440, "height": 900},
                                     device_scale_factor=2 if mobile else 1)
     page = await ctx.new_page()
+    page.on("console", lambda m: log(name, "WARN", m.text[:300]) if "payment attempt" in m.text else None)
     page.on("pageerror", lambda e: log(name, "PAGEERR", str(e)[:200]))
     await page.goto(BASE + "/")
     return page
@@ -74,7 +75,7 @@ async def main():
         await ife.goto(pot_url)
         t = time.time()
         await ife.click(".action .btn.join:not([disabled])", timeout=120_000)
-        await org.wait_for_selector(".tag.big:has-text('Target hit')", timeout=60_000)
+        await org.wait_for_selector(".tag.big:has-text('Target hit')", timeout=300_000)
         log(f"target hit, all settled {time.time()-t:.1f}s after the last join")
         pot = api(f"/api/pots/{pot_id}")
         log("pledges:", [(x["name"], x["status"]) for x in pot["pledges"]])

@@ -13,7 +13,7 @@ const PORT = Number(env("PORT", 8080));
 const FNN_RPC = env("FNN_RPC", "http://127.0.0.1:8237");
 const HUB_WS = env("HUB_WS", "/ip4/127.0.0.1/tcp/8238/ws"); // address browsers dial
 const NAIRA_PER_CKB = Number(env("NAIRA_PER_CKB", 25)); // demo display rate, shown in the UI
-const TOPUP_CKB = Number(env("TOPUP_CKB", 620)); // stands in for a naira deposit via an on-ramp
+const TOPUP_CKB = Number(env("TOPUP_CKB", 820)); // stands in for a naira deposit via an on-ramp
 const FEE_BPS = Number(env("FEE_BPS", 100)); // Togeda fee on funded pots: 1%
 const DATA = env("DATA_FILE", path.resolve("data/pots.json"));
 const WEB_DIST = env("WEB_DIST", path.resolve("../web/dist"));
@@ -76,12 +76,69 @@ function topup(address) {
   return job;
 }
 
+// ---------- payout channels ----------
+// Contributors only ever pay, so the hub keeps the bare minimum on its side of their channels.
+// An organiser needs room to RECEIVE a whole pot, so the hub opens a channel sized to that pot
+// when the pot is created. If the pot is missed, the channel is closed and the money reused.
+const RESERVE = 100n * SHANNON; // each side keeps ~100 CKB locked as the channel reserve
+const payoutOf = (total) => total - (total * BigInt(FEE_BPS)) / 10000n;
+const potPayout = (p) => payoutOf(BigInt(p.amountShannon) * BigInt(p.targetCount));
+const unpaid = (p) => p.status === "open" || (p.status === "funded" && p.payout?.status !== "paid");
+const lineUsers = (id) => Object.values(db.pots).filter((p) => p.line === id && unpaid(p));
+const channelsWith = async (pubkey) => (await rpc("list_channels", { pubkey })).channels.filter((c) => c.state.state_name !== "Closed");
+
+// Finds or opens a channel that can carry this pot's payout. Called every tick until pot.line is set.
+async function ensureLine(pot) {
+  const need = potPayout(pot);
+  const chans = await channelsWith(pot.organiserPubkey);
+  for (const c of chans) {
+    if (c.state.state_name !== "ChannelReady") continue;
+    const promised = lineUsers(c.channel_id).reduce((m, p) => m + potPayout(p), 0n);
+    if (BigInt(c.local_balance) - promised >= need) {
+      pot.line = c.channel_id;
+      pot.lineReadyAt = Date.now();
+      save();
+      return;
+    }
+  }
+  const opening = chans.some((c) => !["ChannelReady", "ShuttingDown"].includes(c.state.state_name));
+  if (opening || Date.now() - (pot.lineAskedAt ?? 0) < 45_000) return;
+  pot.lineAskedAt = Date.now();
+  pot.ownLine = true;
+  save();
+  await rpc("open_channel", { pubkey: pot.organiserPubkey, funding_amount: hex(need + RESERVE + SHANNON), public: true });
+}
+
+// A missed pot pays nobody, so close its channel and take the money back. Retried until it
+// works: the channel may still be opening, or the organiser may be offline.
+async function releaseLine(pot) {
+  if (Date.now() - (pot.releaseAskedAt ?? 0) < 30_000) return;
+  pot.releaseAskedAt = Date.now();
+  const busy = Object.values(db.pots).some((p) => p.organiserPubkey === pot.organiserPubkey && unpaid(p));
+  if (busy) return; // their next pot can use this channel instead
+  const spare = (await channelsWith(pot.organiserPubkey)).filter((c) => BigInt(c.local_balance) >= potPayout(pot));
+  if (spare.some((c) => c.state.state_name !== "ChannelReady")) return; // still opening, or already closing
+  for (const c of spare) await rpc("shutdown_channel", { channel_id: c.channel_id });
+  if (!spare.length) pot.lineReleased = true;
+  save();
+}
+
+// Money the hub has on-chain and hasn't already promised to pots whose channel isn't open yet.
+async function hubFree() {
+  const { default_funding_lock_script: l } = await rpc("node_info");
+  const lock = ccc.Script.from({ codeHash: l.code_hash, hashType: l.hash_type, args: l.args });
+  const waiting = Object.values(db.pots).filter((p) => p.status === "open" && !p.line);
+  return (await client.getBalanceSingle(lock)) - waiting.reduce((m, p) => m + potPayout(p) + RESERVE, 0n);
+}
+
 // ---------- pot engine ----------
 async function tick() {
   const now = Date.now();
   for (const pot of Object.values(db.pots)) {
+    if (pot.status === "failed" && pot.ownLine && !pot.lineReleased) await releaseLine(pot).catch((e) => console.error("release", pot.id, e.message));
     if (pot.status !== "open") continue;
     let changed = false;
+    if (!pot.line) await ensureLine(pot).catch((e) => console.error("line", pot.id, e.message));
     for (const pl of pot.pledges) {
       if (pl.status !== "awaiting") continue;
       try {
@@ -94,7 +151,8 @@ async function tick() {
       } catch {}
     }
     const held = pot.pledges.filter((p) => p.status === "held");
-    if (pot.settling || held.length >= pot.targetCount) {
+    // Never take the money before the organiser's payout channel is ready.
+    if (pot.settling || (held.length >= pot.targetCount && pot.line)) {
       // Target reached: release every held pledge together. This decision is final, so it is
       // saved first; a settle that fails is retried next tick instead of leaving a half-paid pot.
       if (!pot.settling) {
@@ -144,20 +202,6 @@ setInterval(async () => {
   ticking = false;
 }, 3000);
 
-// What the hub can still pay this organiser: its side of their channel, minus payouts already promised.
-// Checked when a pot is created, so a pot never collects money it can't hand over.
-const payoutOf = (total) => total - (total * BigInt(FEE_BPS)) / 10000n;
-async function payable(pubkey) {
-  const { channels } = await rpc("list_channels", {});
-  const open = channels.filter((c) => c.pubkey === pubkey && c.state.state_name === "ChannelReady");
-  if (!open.length) throw new Error("set up your wallet first");
-  const room = open.reduce((m, c) => (BigInt(c.local_balance) > m ? BigInt(c.local_balance) : m), 0n); // one payment uses one channel
-  const promised = Object.values(db.pots)
-    .filter((p) => p.organiserPubkey === pubkey && (p.status === "open" || (p.status === "funded" && p.payout?.status !== "paid")))
-    .reduce((sum, p) => sum + payoutOf(BigInt(p.amountShannon) * BigInt(p.targetCount)), 0n);
-  return room > promised ? room - promised : 0n;
-}
-
 // ---------- HTTP ----------
 const app = express();
 app.use(express.json());
@@ -201,11 +245,9 @@ app.post("/api/pots", wrap(async (req, res) => {
   if (!(n >= 2 && n <= 50)) throw new Error("target must be 2–50 people");
   if (!(a >= 100 && a <= 5000)) throw new Error("amount must be ₦100–₦5,000 on testnet");
   if (!(h > 0 && h <= 72)) throw new Error("deadline must be within 72 hours");
-  const room = await payable(organiserPubkey);
-  if (payoutOf(nairaToShannon(a) * BigInt(n)) > room) {
-    const max = Math.floor((Number(room) / 1e8) * NAIRA_PER_CKB / 100) * 100;
-    throw new Error(`Togeda can pay out up to ₦${max.toLocaleString("en-NG")} to you right now. Lower the amount or the number of people.`);
-  }
+  if (!(await channelsWith(organiserPubkey)).length) throw new Error("set up your wallet first");
+  if ((await hubFree()) < payoutOf(nairaToShannon(a) * BigInt(n)) + 2n * RESERVE)
+    throw new Error("Togeda can't cover a pot this big right now. Lower the amount or the number of people.");
   const id = crypto.randomBytes(4).toString("hex");
   db.pots[id] = {
     id, title: String(title).slice(0, 80), organiserName: String(organiserName || "Organiser").slice(0, 40), organiserPubkey,

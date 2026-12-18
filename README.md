@@ -39,7 +39,8 @@ Payments settle in under a second, cost a fraction of a cent, and need no on-cha
   - polls `get_invoice`, so `Received` means held;
   - calls `settle_invoice` for every pledge when the target is hit, or `cancel_invoice` for every pledge when the deadline passes;
   - pays the organiser when they claim, through their own invoice (`send_payment`).
-- **Channels.** On setup, each user opens a 500 CKB channel to the hub, and the hub adds 1,100 CKB on its side (`auto_accept_channel_ckb_funding_amount`). That gives the user both spending and receiving capacity.
+- **Channels.** On setup, each user opens a 500 CKB channel to the hub. Contributors only pay, so the hub adds just the 100 CKB reserve on its side.
+- **Payout channels, sized to the pot.** An organiser needs room to receive a whole pot. When a pot is created, the hub opens a channel to the organiser with exactly that much in it. The hub won't settle any hold until that channel is ready, so nobody's money is taken before the organiser can be paid. If the pot is missed, the hub closes the channel and reuses the money.
 
 Browser nodes can't create hold invoices (fiber-js requires a preimage and has no settle call), and two browser nodes can't connect to each other directly. That's why the hub exists.
 
@@ -65,16 +66,17 @@ The script downloads `fnn`, creates a hub key and a treasury key, and prints the
 
 End-to-end test, three real users through the UI: `python3 scripts/e2e.py`.
 
-Tested on testnet (17 Dec 2026):
-- 3 wallets set up, each in about 1.5–3 minutes, most of it waiting for the channel to confirm on-chain;
-- 2 people joined a ₦2,000 pot, and both holds settled together 7 seconds after the second join;
-- the organiser received ₦3,960 (₦4,000 minus the 1% fee).
-
-Re-run on 18 Dec 2026 from a clean machine using `run-local.sh`: same flow passed, holds settled 4.7 seconds after the last join, and a missed pot returned the held money.
+Tested on Nervos testnet, 18 Dec 2026:
+- **₦100,000 pot:** 50 separate ₦2,000 holds settled 2.5 seconds after the last one, and the organiser's browser wallet received ₦99,000. The 50 payments came from one native test node, not 50 browsers.
+- **Three browsers through the UI:** one organiser and two contributors at ₦2,000 each. Both holds settled, and the organiser received ₦3,960.
+- **Missed pot:** the hold was cancelled and the contributor's full balance came back.
+- **Missed pot, hub side:** the payout channel closed and the hub's money was released.
 
 ## Known limits
 
-- **Pot size is capped by the hub's liquidity.** The hub can only pay an organiser what it holds on its side of their channel, about ₦25,000 at the demo rate. Bigger pots are refused at creation, before anyone joins. This is the real running cost of the product: about 1,100 CKB locked per user.
+- **The hub needs cash for open pots.** It locks each pot's payout while the pot is open, and refuses a pot it can't cover before anyone joins. The 100 CKB reserve per user also stays locked.
+- **A pot that fills very fast waits for its payout channel**, which takes about 1–2.5 minutes to open. The money stays held, not taken, until then.
+- **A missed pot's channel closes only while the organiser is online.** The hub keeps retrying.
 - **Setup takes about 2 minutes** per user, while the channel opens on-chain. In a real product this happens once, at sign-up, never at payment time.
 - **Many users setting up at the same moment** can collide on the hub's coins. The app retries, but concurrent onboarding needs more work.
 - **Trust.** The hub decides when to settle or cancel. It can't move money that isn't held, but contributors trust it to follow the pot's rules. A future version could hand the settle secret to the organiser.

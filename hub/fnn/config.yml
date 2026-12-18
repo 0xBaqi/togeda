@@ -19,10 +19,10 @@ fiber:
     - "/ip4/54.179.226.154/tcp/8228/p2p/Qmes1EBD4yNo9Ywkfe6eRw9tG1nVNGLDmMud1xJMsoYFKy"
     - "/ip4/16.163.7.105/tcp/8228/p2p/QmdyQWjPtbK4NWWsvy8s69NGJaQULwgeQDT5ZpNDrTNaeV"
   announce_listening_addr: false
-  # Togeda: the hub adds 1,100 CKB on its side of every user channel, so users can also RECEIVE.
-  # About 100 CKB is locked as channel reserve, which leaves ~1,000 CKB (N25,000) for organiser payouts.
+  # Togeda: contributors only pay, so the hub adds just the 100 CKB reserve on its side of their channel.
+  # Organisers get a separate channel, sized to their pot, opened by hub/server.mjs.
   open_channel_auto_accept_min_ckb_funding_amount: 30000000000
-  auto_accept_channel_ckb_funding_amount: 110000000000
+  auto_accept_channel_ckb_funding_amount: 10000000000
   announced_addrs:
     # If you want to announce your fiber node public address to the network, you need to add the address here, please change the ip to your public ip accordingly.
     # - "/ip4/YOUR-FIBER-NODE-PUBLIC-IP/tcp/8228"
