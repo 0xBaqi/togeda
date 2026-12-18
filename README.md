@@ -6,8 +6,9 @@ Togeda is all-or-nothing group contributions for students and small groups: clas
 
 Built for the *Show Me the Use Case: Fiber Network Product Hackathon* (Nervos, December 2026).
 
-- Hosted app: https://togeda-taupe.vercel.app (demo mode, see below)
-- Live testnet demo: video + `scripts/run-local.sh`
+- Demo video (94 s, real testnet payments): https://youtu.be/eqG-5kflrbU
+- Hosted app: https://togeda.baronal.xyz (demo mode, see below)
+- Run it live on testnet yourself: `scripts/run-local.sh`
 
 ## Why Fiber
 
