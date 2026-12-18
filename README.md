@@ -54,18 +54,27 @@ Browser nodes can't create hold invoices (fiber-js requires a preimage and has n
 | All-or-nothing settlement, deadline cancellation, organiser payout | **Real** |
 | Wallet top-up ("test money") | **Simulated deposit.** The hub's treasury sends testnet CKB. In production this would be a naira on-ramp. |
 | Naira amounts | **Display rate** of 1 CKB = ₦25, fixed for the demo |
-| Hosted site at vercel.app | **Demo mode.** No hub is publicly reachable yet, so payments are simulated in the browser and labelled as such. The live flow runs with `run-local.sh` and is shown in the video. |
+| Hosted site, togeda.baronal.xyz | **Demo mode.** No hub is publicly reachable yet, so payments are simulated in the browser and labelled as such. The live flow runs with `run-local.sh` and is shown in the video. |
 | Togeda's 1% fee | Real deduction from the payout on testnet |
 
 ## Run it locally (real testnet payments)
 
-```bash
-./scripts/run-local.sh
-```
+You need Node.js 20 or newer, `curl`, `tar`, `openssl` and Chrome, on Linux x86_64 or macOS. It has been tested on Linux only.
 
-The script downloads `fnn`, creates a hub key and a treasury key, and prints the treasury address. Claim testnet CKB for it once at https://faucet.nervos.org; the script waits for it to arrive, funds the hub, and starts everything. Then open http://localhost:8080. Use separate browser profiles to act as different people.
+1. Clone the repo and start it:
 
-End-to-end test, three real users through the UI: `python3 scripts/e2e.py`.
+   ```bash
+   git clone https://github.com/0xBaqi/togeda && cd togeda
+   ./scripts/run-local.sh
+   ```
+
+   It downloads `fnn` and prints a treasury address.
+2. Claim testnet CKB for that address at https://faucet.nervos.org. Choose an amount of at least 10,000 CKB. The script waits for it, funds the hub, and starts.
+3. Open http://localhost:8080 in three separate Chrome profiles: one organiser and two friends. Set up a wallet in each, about 45 seconds apart. Each takes 1 to 3 minutes, because a Fiber channel has to open on-chain.
+4. **Target hit:** as the organiser, start a pot for 2 people. Open its link in the other two profiles and join. Both payments settle once the payout channel is ready (up to 2.5 minutes after the pot was created). Then press Receive as the organiser.
+5. **Target missed:** start another pot for 2 people with the 15-minute deadline, and join it as only one. When the deadline passes, the hold is cancelled and that friend's full balance comes back.
+
+The same flow as an automated test (needs Python with Playwright): `python3 scripts/e2e.py`.
 
 Tested on Nervos testnet, 18 Dec 2026:
 - **₦100,000 pot:** 50 separate ₦2,000 holds settled 2.5 seconds after the last one, and the organiser's browser wallet received ₦99,000 ([screenshot](docs/screenshots/08-fifty-holds-settled.png)). The 50 payments came from one native test node, not 50 browsers.
