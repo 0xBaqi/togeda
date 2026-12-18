@@ -4,14 +4,14 @@
 // usage: TREASURY_KEY=... node fund.mjs <hub address>
 import { ccc } from "@ckb-ccc/core";
 
-const COIN_CKB = 450, MAX_COINS = 30, HUB_ENOUGH_CKB = 3000, MIN_TREASURY_CKB = 5000;
+const COIN_CKB = 1250, MAX_COINS = 20, HUB_ENOUGH_CKB = 5000, MIN_TREASURY_CKB = 9000;
 const client = new ccc.ClientPublicTestnet();
 const treasury = new ccc.SignerCkbPrivateKey(client, "0x" + process.env.TREASURY_KEY.replace(/^0x/, ""));
 const { script: hub } = await ccc.Address.fromString(process.argv[2], client);
 const { script: own } = await treasury.getRecommendedAddressObj();
 const ckb = async (script) => Number(await client.getBalanceSingle(script)) / 1e8;
 
-if ((await ckb(hub)) >= HUB_ENOUGH_CKB) {
+if ((await ckb(hub)) >= HUB_ENOUGH_CKB && !process.env.FORCE) {
   console.log("hub already funded");
   process.exit(0);
 }

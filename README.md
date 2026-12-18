@@ -39,7 +39,7 @@ Payments settle in under a second, cost a fraction of a cent, and need no on-cha
   - polls `get_invoice`, so `Received` means held;
   - calls `settle_invoice` for every pledge when the target is hit, or `cancel_invoice` for every pledge when the deadline passes;
   - pays the organiser when they claim, through their own invoice (`send_payment`).
-- **Channels.** On setup, each user opens a 500 CKB channel to the hub, and the hub adds 300 CKB on its side (`auto_accept_channel_ckb_funding_amount`). That gives the user both spending and receiving capacity.
+- **Channels.** On setup, each user opens a 500 CKB channel to the hub, and the hub adds 1,100 CKB on its side (`auto_accept_channel_ckb_funding_amount`). That gives the user both spending and receiving capacity.
 
 Browser nodes can't create hold invoices (fiber-js requires a preimage and has no settle call), and two browser nodes can't connect to each other directly. That's why the hub exists.
 
@@ -74,6 +74,7 @@ Re-run on 18 Dec 2026 from a clean machine using `run-local.sh`: same flow passe
 
 ## Known limits
 
+- **Pot size is capped by the hub's liquidity.** The hub can only pay an organiser what it holds on its side of their channel, about ₦25,000 at the demo rate. Bigger pots are refused at creation, before anyone joins. This is the real running cost of the product: about 1,100 CKB locked per user.
 - **Setup takes about 2 minutes** per user, while the channel opens on-chain. In a real product this happens once, at sign-up, never at payment time.
 - **Many users setting up at the same moment** can collide on the hub's coins. The app retries, but concurrent onboarding needs more work.
 - **Trust.** The hub decides when to settle or cancel. It can't move money that isn't held, but contributors trust it to follow the pot's rules. A future version could hand the settle secret to the organiser.

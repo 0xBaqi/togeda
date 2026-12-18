@@ -10,7 +10,8 @@ async def main():
         await tolu.goto(BASE + "/")
         await setup_wallet(tolu, "Tolu")
         before = await tolu.inner_text("header .wallet")
-        pot = api("/api/pots", {"title": "Group jollof order", "organiserName": "Baqi", "organiserPubkey": "02" + "11" * 32,
+        pk = await tolu.evaluate("JSON.parse(localStorage.getItem('togeda.wallet.v1')).pubkey")
+        pot = api("/api/pots", {"title": "Group jollof order", "organiserName": "Baqi", "organiserPubkey": pk,
                                 "amountNaira": 1500, "targetCount": 3, "hours": 0.07})
         await tolu.goto(f"{BASE}/p/{pot['id']}")
         await tolu.click(".action .btn.join:not([disabled])", timeout=120_000)

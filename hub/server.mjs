@@ -116,7 +116,7 @@ async function tick() {
       }
       for (const pl of pot.pledges) if (pl.status === "awaiting") await cancel(pl);
       const total = BigInt(pot.amountShannon) * BigInt(pot.pledges.filter((p) => p.status === "settled").length);
-      pot.payoutShannon = hex(total - (total * BigInt(FEE_BPS)) / 10000n);
+      pot.payoutShannon = hex(payoutOf(total));
       pot.status = "funded";
       pot.closedAt = now;
       changed = true;
@@ -143,6 +143,20 @@ setInterval(async () => {
   await tick().catch((e) => console.error("tick", e.message));
   ticking = false;
 }, 3000);
+
+// What the hub can still pay this organiser: its side of their channel, minus payouts already promised.
+// Checked when a pot is created, so a pot never collects money it can't hand over.
+const payoutOf = (total) => total - (total * BigInt(FEE_BPS)) / 10000n;
+async function payable(pubkey) {
+  const { channels } = await rpc("list_channels", {});
+  const open = channels.filter((c) => c.pubkey === pubkey && c.state.state_name === "ChannelReady");
+  if (!open.length) throw new Error("set up your wallet first");
+  const room = open.reduce((m, c) => (BigInt(c.local_balance) > m ? BigInt(c.local_balance) : m), 0n); // one payment uses one channel
+  const promised = Object.values(db.pots)
+    .filter((p) => p.organiserPubkey === pubkey && (p.status === "open" || (p.status === "funded" && p.payout?.status !== "paid")))
+    .reduce((sum, p) => sum + payoutOf(BigInt(p.amountShannon) * BigInt(p.targetCount)), 0n);
+  return room > promised ? room - promised : 0n;
+}
 
 // ---------- HTTP ----------
 const app = express();
@@ -187,6 +201,11 @@ app.post("/api/pots", wrap(async (req, res) => {
   if (!(n >= 2 && n <= 50)) throw new Error("target must be 2–50 people");
   if (!(a >= 100 && a <= 5000)) throw new Error("amount must be ₦100–₦5,000 on testnet");
   if (!(h > 0 && h <= 72)) throw new Error("deadline must be within 72 hours");
+  const room = await payable(organiserPubkey);
+  if (payoutOf(nairaToShannon(a) * BigInt(n)) > room) {
+    const max = Math.floor((Number(room) / 1e8) * NAIRA_PER_CKB / 100) * 100;
+    throw new Error(`Togeda can pay out up to ₦${max.toLocaleString("en-NG")} to you right now. Lower the amount or the number of people.`);
+  }
   const id = crypto.randomBytes(4).toString("hex");
   db.pots[id] = {
     id, title: String(title).slice(0, 80), organiserName: String(organiserName || "Organiser").slice(0, 40), organiserPubkey,
