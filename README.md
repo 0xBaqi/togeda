@@ -77,6 +77,7 @@ You need Node.js 20 or newer, `curl`, `tar`, `openssl` and Chrome, on Linux x86_
 The same flow as an automated test (needs Python with Playwright): `python3 scripts/e2e.py`.
 
 Tested on Nervos testnet, 18 Dec 2026:
+- **A class of 98, ₦196,000 pot:** 98 separate ₦2,000 holds settled 0.8 seconds after the last one, and the organiser's browser wallet received ₦194,040 ([screenshot](docs/screenshots/09-ninety-eight-holds-settled.png)). 97 payments came from one native test node and the last from a separate browser wallet through the app. The test node couldn't find a route for a 98th payment of its own; the cause isn't confirmed. Real users each have their own channel.
 - **₦100,000 pot:** 50 separate ₦2,000 holds settled 2.5 seconds after the last one, and the organiser's browser wallet received ₦99,000 ([screenshot](docs/screenshots/08-fifty-holds-settled.png)). The 50 payments came from one native test node, not 50 browsers.
 - **Three browsers through the UI:** one organiser and two contributors at ₦2,000 each. Both holds settled, and the organiser received ₦3,960.
 - **Missed pot:** the hold was cancelled and the contributor's full balance came back.

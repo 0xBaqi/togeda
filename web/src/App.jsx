@@ -267,7 +267,7 @@ function Home({ ctx, wallet, needWallet }) {
             </div>
             <div>
               <label>People needed</label>
-              <input type="number" min="2" max="50" value={form.targetCount} onChange={(e) => setForm({ ...form, targetCount: e.target.value })} />
+              <input type="number" min="2" max="100" value={form.targetCount} onChange={(e) => setForm({ ...form, targetCount: e.target.value })} />
             </div>
           </div>
           <label>Deadline</label>

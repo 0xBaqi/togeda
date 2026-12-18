@@ -242,7 +242,7 @@ app.post("/api/pots", wrap(async (req, res) => {
   const { title, organiserName, organiserPubkey, amountNaira, targetCount, hours } = req.body;
   if (!title || !organiserPubkey) throw new Error("title and organiser required");
   const n = Number(targetCount), a = Number(amountNaira), h = Number(hours);
-  if (!(n >= 2 && n <= 50)) throw new Error("target must be 2–50 people");
+  if (!(n >= 2 && n <= 100)) throw new Error("target must be 2–100 people");
   if (!(a >= 100 && a <= 5000)) throw new Error("amount must be ₦100–₦5,000 on testnet");
   if (!(h > 0 && h <= 72)) throw new Error("deadline must be within 72 hours");
   if (!(await channelsWith(organiserPubkey)).length) throw new Error("set up your wallet first");
