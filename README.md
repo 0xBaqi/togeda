@@ -72,6 +72,15 @@ Tested on Nervos testnet, 18 Dec 2026:
 - **Missed pot:** the hold was cancelled and the contributor's full balance came back.
 - **Missed pot, hub side:** the payout channel closed and the hub's money was released.
 
+## What students told us
+
+Three WhatsApp conversations, 17–18 Dec 2026. Screenshots are in [`docs/validation/`](docs/validation/).
+
+- **A class rep:** the most annoying part is people refusing to pay after everyone else has paid. Collections often go ahead anyway.
+- **Two students:** both have had to get their money back. Both said they would use an app like this, one only if the majority chose it. That question was a leading one.
+
+Nobody has used Togeda for a real collection yet.
+
 ## Known limits
 
 - **The hub needs cash for open pots.** It locks each pot's payout while the pot is open, and refuses a pot it can't cover before anyone joins. The 100 CKB reserve per user also stays locked.
