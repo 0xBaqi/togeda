@@ -61,7 +61,7 @@ Browser nodes can't create hold invoices (fiber-js requires a preimage and has n
 ./scripts/run-local.sh
 ```
 
-The script downloads `fnn`, creates a hub key and a treasury key, and prints both addresses. Fund them once from the faucet at https://faucet.nervos.org (hub ~3,000 CKB, treasury ~650 CKB per test user), then open http://localhost:8080. Use separate browser profiles to act as different people.
+The script downloads `fnn`, creates a hub key and a treasury key, and prints the treasury address. Claim testnet CKB for it once at https://faucet.nervos.org; the script waits for it to arrive, funds the hub, and starts everything. Then open http://localhost:8080. Use separate browser profiles to act as different people.
 
 End-to-end test, three real users through the UI: `python3 scripts/e2e.py`.
 
@@ -69,6 +69,8 @@ Tested on testnet (17 Dec 2026):
 - 3 wallets set up, each in about 1.5–3 minutes, most of it waiting for the channel to confirm on-chain;
 - 2 people joined a ₦2,000 pot, and both holds settled together 7 seconds after the second join;
 - the organiser received ₦3,960 (₦4,000 minus the 1% fee).
+
+Re-run on 18 Dec 2026 from a clean machine using `run-local.sh`: same flow passed, holds settled 4.7 seconds after the last join, and a missed pot returned the held money.
 
 ## Known limits
 

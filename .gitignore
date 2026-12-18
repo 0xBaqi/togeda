@@ -7,3 +7,4 @@ shots/
 hub/fnn/ckb/
 hub/fnn/fiber/
 __pycache__/
+.local/

@@ -2,8 +2,8 @@
 # Run Togeda locally against Nervos testnet with a real Fiber hub.
 #
 #   1. downloads fnn (Fiber node) v0.11.0-rc2 if missing
-#   2. creates a hub key + a treasury key on first run and prints both addresses
-#   3. you fund them once from the faucet (https://faucet.nervos.org)
+#   2. creates a hub key + a treasury key on first run and prints the treasury address
+#   3. you fund it once from the faucet (https://faucet.nervos.org); it then funds the hub
 #   4. starts the hub (fnn) and the Togeda server on http://localhost:8080
 #
 # Requirements: Node 20+, curl, tar, openssl. Linux x86_64 or macOS.
@@ -43,10 +43,11 @@ addr() { node --input-type=module -e "import{ccc}from'$ROOT/hub/node_modules/@ck
 HUB_ADDR=$(addr "$(cat "$RUN/hub.key.plain")")
 TREASURY_ADDR=$(addr "$(cat "$RUN/treasury.key")")
 echo
-echo "Fund these two testnet addresses once (https://faucet.nervos.org):"
-echo "  hub      $HUB_ADDR   (needs ~3,000 CKB: it adds 300 CKB to each user channel)"
-echo "  treasury $TREASURY_ADDR   (needs ~650 CKB per test user)"
+echo "Claim testnet CKB once at https://faucet.nervos.org for this address:"
+echo "  $TREASURY_ADDR"
+echo "(each test user needs ~620 CKB; the hub $HUB_ADDR is funded from it automatically)"
 echo
+(cd "$ROOT/hub" && TREASURY_KEY="$(cat "$RUN/treasury.key")" node fund.mjs "$HUB_ADDR")
 
 # 3. start hub + server
 "$RUN/fnn" -c "$RUN/hub/config.yml" -d "$RUN/hub" > "$RUN/fnn.log" 2>&1 &

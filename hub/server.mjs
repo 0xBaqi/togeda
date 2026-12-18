@@ -94,15 +94,25 @@ async function tick() {
       } catch {}
     }
     const held = pot.pledges.filter((p) => p.status === "held");
-    if (held.length >= pot.targetCount) {
-      // Target reached: release every held pledge together.
+    if (pot.settling || held.length >= pot.targetCount) {
+      // Target reached: release every held pledge together. This decision is final, so it is
+      // saved first; a settle that fails is retried next tick instead of leaving a half-paid pot.
+      if (!pot.settling) {
+        pot.settling = true;
+        save();
+      }
       for (const pl of held) {
         try {
           await rpc("settle_invoice", { payment_hash: pl.paymentHash, payment_preimage: pl.preimage });
           pl.status = "settled";
+          delete pl.error;
         } catch (e) {
           pl.error = String(e.message);
         }
+      }
+      if (pot.pledges.some((p) => p.status === "held")) {
+        save();
+        continue;
       }
       for (const pl of pot.pledges) if (pl.status === "awaiting") await cancel(pl);
       const total = BigInt(pot.amountShannon) * BigInt(pot.pledges.filter((p) => p.status === "settled").length);
@@ -126,7 +136,13 @@ async function cancel(pl) {
   } catch {}
   pl.status = "cancelled";
 }
-setInterval(() => tick().catch((e) => console.error("tick", e.message)), 3000);
+let ticking = false; // a slow tick must not overlap the next one
+setInterval(async () => {
+  if (ticking) return;
+  ticking = true;
+  await tick().catch((e) => console.error("tick", e.message));
+  ticking = false;
+}, 3000);
 
 // ---------- HTTP ----------
 const app = express();
@@ -196,7 +212,7 @@ app.get("/api/pots/:id", (req, res) => {
 app.post("/api/pots/:id/join", wrap(async (req, res) => {
   const pot = db.pots[req.params.id];
   if (!pot) throw new Error("pot not found");
-  if (pot.status !== "open") throw new Error("this pot is closed");
+  if (pot.status !== "open" || pot.settling) throw new Error("this pot is closed");
   const { name, pubkey } = req.body;
   const existing = pot.pledges.find((x) => x.pubkey === pubkey && x.status !== "cancelled");
   if (existing) return res.json({ pledgeId: existing.id, invoice: existing.invoice, paymentHash: existing.paymentHash });
